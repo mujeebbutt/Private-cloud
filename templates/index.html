@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Private Cloud — Uploads</title>
+  <meta name="description" content="Private Cloud: drag & drop multiple files, preview, and view your uploaded items."/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            ink: '#0a0a0a',
+            card: '#121212',
+            edge: '#1e1e1e',
+            accent: { t: '#14b8a6', v: '#8b5cf6' }
+          },
+          keyframes: {
+            glow: {
+              '0%': { boxShadow: '0 0 10px rgba(20,184,166,.25), 0 0 25px rgba(139,92,246,.15)' },
+              '100%': { boxShadow: '0 0 25px rgba(20,184,166,.4), 0 0 45px rgba(139,92,246,.25)' }
+            }
+          },
+          animation: { glow: 'glow 2.6s ease-in-out infinite alternate' }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #0a0a0a; color: #fff; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, Arial; }
+    .glass { background: rgba(255,255,255,.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.08); }
+    .btn-primary { background: linear-gradient(90deg, #14b8a6, #8b5cf6); color:#fff; }
+    .btn-primary:hover { opacity:.9; }
+    .tag { background: rgba(20,184,166,.14); color:#5eead4; }
+    .drop-active { border-color:#14b8a6 !important; background: rgba(20,184,166,.08) !important; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- NAV -->
+  <header class="sticky top-0 z-30 glass border-b border-edge">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="font-extrabold tracking-tight bg-gradient-to-r from-accent-t to-accent-v bg-clip-text text-transparent">
+        Private Cloud
+      </div>
+      <a href="#" class="text-sm text-gray-400 hover:text-accent-t">Help</a>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="space-y-3 mb-6">
+          {% for msg in messages %}
+            <div class="glass border border-rose-500/30 rounded-xl p-4 text-sm text-rose-200">
+              {{ msg }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <!-- HERO -->
+    <section class="mb-8">
+      <h1 class="text-3xl md:text-4xl font-black leading-tight">
+        Your Private Cloud — <span class="bg-gradient-to-r from-accent-t to-accent-v bg-clip-text text-transparent">Upload & Manage</span>
+      </h1>
+      <p class="text-gray-300 mt-3">
+        Drag & drop multiple files or use the picker. Supported types: 
+        <span class="tag px-2 py-1 rounded">Images</span>
+        <span class="tag px-2 py-1 rounded">Videos</span>
+        <span class="tag px-2 py-1 rounded">PDF</span>
+        <span class="tag px-2 py-1 rounded">DOC/DOCX</span>.
+        Total upload cap is <strong>5 GB</strong>.
+      </p>
+    </section>
+
+    <!-- UPLOAD CARD -->
+    <section class="glass rounded-2xl p-6 mb-10">
+      <form id="uploadForm" action="{{ url_for('index') }}" method="POST" enctype="multipart/form-data" class="space-y-5">
+        <div id="dropzone"
+             class="border-2 border-dashed border-gray-700 rounded-2xl p-8 text-center transition">
+          <div class="text-6xl mb-4">☁️</div>
+          <h2 class="text-xl font-semibold mb-2">Drag & Drop files here</h2>
+          <p class="text-gray-400 mb-4">or</p>
+          <label class="inline-block cursor-pointer btn-primary px-5 py-2 rounded-lg font-semibold shadow-lg shadow-black/20">
+            Choose Files
+            <input id="fileInput" type="file" name="files[]" multiple class="hidden"
+              accept=".png,.jpg,.jpeg,.gif,.bmp,.webp,.mp4,.avi,.mov,.mkv,.pdf,.doc,.docx"/>
+          </label>
+          <p class="text-gray-500 text-xs mt-4">
+            Allowed: .png .jpg .jpeg .gif .bmp .webp · .mp4 .avi .mov .mkv · .pdf .doc .docx
+          </p>
+        </div>
+
+        <!-- SELECTED FILES -->
+        <div id="fileList" class="grid md:grid-cols-2 gap-4 hidden"></div>
+
+        <!-- PROGRESS -->
+        <div id="progressWrap" class="hidden">
+          <div class="flex justify-between text-sm text-gray-400 mb-1">
+            <span>Uploading…</span><span id="progressText">0%</span>
+          </div>
+          <div class="w-full h-2 bg-edge rounded-full overflow-hidden">
+            <div id="progressBar" class="h-2 w-0 bg-gradient-to-r from-accent-t to-accent-v rounded-full"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <div class="text-xs text-gray-500">Total size limit: 5 GB</div>
+          <button id="uploadBtn" type="submit" class="btn-primary px-5 py-2 rounded-lg font-semibold disabled:opacity-50">
+            Upload
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- GALLERY -->
+    <section class="mb-4">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-2xl font-bold">Uploaded Files</h2>
+        <span class="text-sm text-gray-400">{{ files|length }} file{{ '' if files|length == 1 else 's' }}</span>
+      </div>
+
+      {% if files %}
+        <div class="grid md:grid-cols-3 gap-6">
+          {% for f in files %}
+            {% set ext = f.name.split('.')[-1]|lower %}
+            {% set url = url_for('static', filename='uploads/' + f.name) %}
+
+            <article class="glass rounded-xl border border-edge overflow-hidden">
+              {% if ext in ['png','jpg','jpeg','gif','bmp','webp'] %}
+                <a href="{{ url }}" target="_blank" rel="noopener">
+                  <img src="{{ url }}" alt="{{ f.name }}" class="w-full aspect-video object-cover" loading="lazy">
+                </a>
+              {% elif ext in ['mp4','avi','mov','mkv'] %}
+                <video class="w-full aspect-video" controls preload="metadata">
+                  <source src="{{ url }}" type="video/{{ 'mp4' if ext=='mp4' else 'mp4' }}">
+                  Your browser does not support the video tag.
+                </video>
+              {% else %}
+                <a href="{{ url }}" target="_blank" rel="noopener"
+                   class="block w-full aspect-video flex items-center justify-center text-gray-400">
+                  <div class="text-center">
+                    <div class="text-5xl mb-2">📄</div>
+                    <div class="text-sm">Open {{ ext|upper }}</div>
+                  </div>
+                </a>
+              {% endif %}
+              <div class="p-4 flex items-center justify-between gap-3">
+                <div class="truncate text-sm">{{ f.name }}</div>
+                <a href="{{ url }}" target="_blank" rel="noopener"
+                   class="text-accent-t text-sm hover:underline">Open</a>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="glass rounded-xl p-6 text-gray-400">No files uploaded yet.</div>
+      {% endif %}
+    </section>
+
+    <footer class="text-center text-gray-500 text-sm py-10">
+      © {{ 2025 }} Private Cloud
+    </footer>
+  </main>
+
+  <script>
+    // ——— Config
+    const MAX_TOTAL = 5 * 1024 * 1024 * 1024; // 5 GB total (matches Flask config)
+    const acceptExts = ['.png','.jpg','.jpeg','.gif','.bmp','.webp','.mp4','.avi','.mov','.mkv','.pdf','.doc','.docx'];
+
+    // ——— Elements
+    const form = document.getElementById('uploadForm');
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const fileList = document.getElementById('fileList');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const uploadBtn = document.getElementById('uploadBtn');
+
+    // ——— Helpers
+    function bytes(n){ const u=['B','KB','MB','GB','TB']; let i=0; while(n>=1024&&i<u.length-1){ n/=1024; i++; } return n.toFixed( (i>1)?2:0 )+' '+u[i]; }
+    function validType(name){
+      const lower = name.toLowerCase();
+      return acceptExts.some(ext => lower.endsWith(ext));
+    }
+    function renderSelected(files){
+      fileList.innerHTML = '';
+      if(!files.length){ fileList.classList.add('hidden'); return; }
+      let total = 0;
+      [...files].forEach(f=>{
+        total += f.size || 0;
+        const ok = validType(f.name);
+        const row = document.createElement('div');
+        row.className = 'glass rounded-xl p-4 flex items-center justify-between gap-4';
+        row.innerHTML = `
+          <div class="truncate">
+            <div class="text-sm ${ok ? '' : 'text-rose-300'}">${f.name}</div>
+            <div class="text-xs text-gray-400">${bytes(f.size || 0)}</div>
+          </div>
+          <div class="text-xs ${ok ? 'text-emerald-300' : 'text-rose-300'}">${ok ? 'OK' : 'Not allowed'}</div>
+        `;
+        fileList.appendChild(row);
+      });
+      fileList.classList.remove('hidden');
+
+      // Total size guard
+      if(total > MAX_TOTAL){
+        alert('Selected files exceed the total 5 GB limit. Please remove some files.');
+        uploadBtn.disabled = true;
+      } else {
+        uploadBtn.disabled = false;
+      }
+    }
+
+    // ——— Drag & drop
+    ;['dragenter','dragover'].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); dropzone.classList.add('drop-active'); });
+    });
+    ;['dragleave','drop'].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); dropzone.classList.remove('drop-active'); });
+    });
+    dropzone.addEventListener('drop', e => {
+      const dt = e.dataTransfer;
+      if(!dt || !dt.files) return;
+      fileInput.files = dt.files; // assign to input so form submission works
+      renderSelected(dt.files);
+    });
+    fileInput.addEventListener('change', e => renderSelected(e.target.files));
+
+    // ——— XHR upload with progress
+    form.addEventListener('submit', e => {
+      // If no files selected, let normal submit happen (Flask will flash)
+      if(!fileInput.files || !fileInput.files.length){ return; }
+
+      e.preventDefault();
+      const data = new FormData();
+      [...fileInput.files].forEach(f => data.append('files[]', f));
+
+      progressWrap.classList.remove('hidden');
+      progressBar.style.width = '0%';
+      progressText.textContent = '0%';
+      uploadBtn.disabled = true;
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', form.getAttribute('action'), true);
+
+      xhr.upload.addEventListener('progress', (ev) => {
+        if(ev.lengthComputable){
+          const percent = Math.round((ev.loaded / ev.total) * 100);
+          progressBar.style.width = percent + '%';
+          progressText.textContent = percent + '%';
+        }
+      });
+      xhr.onreadystatechange = function(){
+        if(xhr.readyState === 4){
+          uploadBtn.disabled = false;
+          window.location.reload();
+        }
+      };
+      xhr.send(data);
+    });
+  </script>
+</body>
+</html>
